@@ -8,7 +8,7 @@ A simple, private calorie and macro tracker for iPhone. It runs in Safari and in
 
 - Daily calorie ring with protein, carbs and fat bars
 - Scan a product barcode (live camera or a photo of the barcode), or type the number in
-- Product nutrition comes from [Open Food Facts](https://world.openfoodfacts.org), a free, open food database
+- Product nutrition comes from [Open Food Facts](https://world.openfoodfacts.org), a free, open food database. If a barcode isn't there, the app also checks [USDA FoodData Central](https://fdc.nal.usda.gov) (free; mostly US products). An optional free USDA key (api.data.gov) can be added under Goals for more lookups per hour.
 - Correct units per product (g or ml), and it remembers the last amount you logged for each product
 - Manual entry and saved favourites for foods without a barcode
 - History of past days and adjustable daily goals
@@ -23,7 +23,7 @@ A simple, private calorie and macro tracker for iPhone. It runs in Safari and in
 
 ## Your data
 
-Everything you log, including progress photos, is stored **only on your phone**, in the browser storage for this site. Nothing is sent to a server, and there is no account or sync. The only network requests are barcode lookups to Open Food Facts.
+Everything you log, including progress photos, is stored **only on your phone**, in the browser storage for this site. Nothing is sent to a server, and there is no account or sync. The only network requests are barcode lookups to Open Food Facts and USDA FoodData Central.
 
 Because the data lives only on the device, deleting the Home Screen app or clearing Safari website data will erase it.
 

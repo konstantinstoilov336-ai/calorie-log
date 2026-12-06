@@ -360,6 +360,9 @@ h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance;font-weight:700}
   const DEFAULT_GOAL = {kcal:2000, p:140, c:210, f:65};
   const KEY = 'calorie-log-v1';
   const OFF = 'https://world.openfoodfacts.org';
+  // Second barcode database, asked only when Open Food Facts has no nutrition for a code.
+  // USDA FoodData Central (free). DEMO_KEY allows ~30 lookups an hour; a free personal key from api.data.gov allows 1,000.
+  const USDA = 'https://api.nal.usda.gov/fdc/v1';
   const FIELDS = 'code,product_name,product_name_bg,product_name_en,generic_name,brands,quantity,product_quantity,product_quantity_unit,serving_size,serving_quantity,serving_quantity_unit,categories_tags,nutriments';
   const unitLabel = u => u === 'ml' ? 'ml' : 'g';
   // zxing-cpp compiled to WebAssembly, wrapped as a BarcodeDetector (iPhone Safari has no built-in one)
@@ -599,7 +602,13 @@ h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance;font-weight:700}
         </div>
         <p class="muted">Export makes a .json file with your food log and progress photos. Choose “Save to Files” and keep it in iCloud Drive. Import restores it on this or a new phone.</p>
       </section>
-      <p class="muted">Food data comes from Open Food Facts (openfoodfacts.org), a free database anyone can edit. Check the numbers on the package if something looks off.</p>
+      <form class="card form" id="usda-form">
+        <h2 class="sec-h" style="margin:0">Second barcode database</h2>
+        <p class="muted" style="font-size:14px">When Open Food Facts doesn’t know a barcode, the app asks USDA FoodData Central. It works without setup but allows only about 30 lookups an hour. For 1,000 an hour, get a free key at api.data.gov/signup and paste it here.</p>
+        <div class="field"><label for="usda-key">USDA API key (optional)</label><input class="inp" id="usda-key" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Leave empty to use the shared demo key" value="${esc(pref.get('cl-usda-key', ''))}"></div>
+        <button class="btn ghost" type="submit">Save key</button>
+      </form>
+      <p class="muted">Food data comes from Open Food Facts (openfoodfacts.org), a free database anyone can edit, and USDA FoodData Central (fdc.nal.usda.gov), which mostly covers US products. Check the numbers on the package if something looks off.</p>
       </div>`;
     updateCheck();
   }
@@ -746,6 +755,43 @@ h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance;font-weight:700}
       pack: parsePack(p.quantity) || num(p.product_quantity),
     };
   }
+  // ---------- USDA FoodData Central (fallback) ----------
+  const usdaKey = () => String(pref.get('cl-usda-key', '') || '').trim() || 'DEMO_KEY';
+  const stripZeros = c => String(c || '').replace(/\D/g, '').replace(/^0+/, '');
+  const titleCase = t => /[a-z]/.test(t) ? t : t.toLowerCase().replace(/(^|[\s\-/(&])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+  function usdaToProduct(f, code) {
+    const ns = f.foodNutrients || [];
+    const get = (ids, nums) => { const x = ns.find(n => ids.includes(n.nutrientId) || nums.includes(String(n.nutrientNumber))); return x && isFinite(+x.value) ? +x.value : null; };
+    let kcal = get([1008, 2047, 2048], ['208', '957', '958']);
+    if (kcal == null) { const kj = get([1062], ['268']); if (kj != null) kcal = kj / 4.184; }
+    const su = String(f.servingSizeUnit || '').toLowerCase();
+    const saved = (S.profile.units || {})[code];
+    const unit = saved === 'g' || saved === 'ml' ? saved : (su === 'ml' || su === 'mlt' ? 'ml' : 'g');
+    return {
+      code, source: 'USDA FoodData Central',
+      name: (S.profile.names || {})[code] || titleCase(String(f.description || '').trim()) || 'Unnamed product',
+      brand: titleCase(String(f.brandName || f.brandOwner || '').trim()),
+      per100: kcal != null ? {kcal: r1(kcal), p: r1(get([1003], ['203'])), c: r1(get([1005], ['205'])), f: r1(get([1004], ['204']))} : null,
+      unit,
+      serving: ['g', 'grm', 'ml', 'mlt'].includes(su) ? num(f.servingSize) : 0, servingLabel: '',
+      pack: parsePack(f.packageWeight),
+    };
+  }
+  async function lookupUSDA(code) {
+    const want = stripZeros(code);
+    if (!want) return null;
+    // UPC-A (12 digits) and EAN-13 (a leading 0) are the same product, so try both spellings.
+    const tries = [...new Set([code, want, want.padStart(12, '0'), want.padStart(13, '0')])].slice(0, 3);
+    for (const q of tries) {
+      const r = await fetch(`${USDA}/foods/search?api_key=${encodeURIComponent(usdaKey())}&dataType=Branded&pageSize=5&query=${encodeURIComponent(q)}`);
+      if (r.status === 429) throw Object.assign(new Error('limit'), {name: 'Limit'});
+      if (!r.ok) throw new Error('http ' + r.status);
+      const j = await r.json();
+      const hit = (j.foods || []).find(f => stripZeros(f.gtinUpc) === want);
+      if (hit) return usdaToProduct(hit, code);
+    }
+    return null;
+  }
   async function lookupCode(code) {
     const r = await fetch(`${OFF}/api/v2/product/${encodeURIComponent(code)}.json?fields=${FIELDS}`);
     if (r.status === 404) return null;
@@ -780,14 +826,22 @@ h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance;font-weight:700}
     Scanner.stop(); scanUI(false);
     $('#code').value = code;
     showLoading(`Looking up ${code}…`);
-    try {
-      const p = await lookupCode(code);
-      if (!p) return notFound(code, 'This product isn’t in Open Food Facts yet.');
-      if (!p.per100) return notFound(code, `Found “${p.name}”, but it has no nutrition data.`, p.name);
-      showProduct(p);
-    } catch {
-      notFound(code, navigator.onLine ? 'Couldn’t reach Open Food Facts. Try again in a moment.' : 'You’re offline. Barcode lookup needs internet.');
+    if (!navigator.onLine) return notFound(code, 'You’re offline. Barcode lookup needs internet.');
+    let off = null, offErr = false, usda = null, usdaErr = null;
+    try { off = await lookupCode(code); } catch { offErr = true; }
+    if (off && off.per100) return showProduct(off);
+    // Not in Open Food Facts (or no nutrition there): ask the second database.
+    showLoading(`Not in Open Food Facts. Checking USDA FoodData Central…`);
+    try { usda = await lookupUSDA(code); } catch (e) { usdaErr = e; }
+    if (usda && usda.per100) {
+      if (off && off.name !== 'Unnamed product' && !(S.profile.names || {})[code]) usda.name = off.name;
+      return showProduct(usda);
     }
+    const name = (off && off.name !== 'Unnamed product' && off.name) || (usda && usda.name) || '';
+    const limit = usdaErr && usdaErr.name === 'Limit' ? ' The second database (USDA) is busy right now; try again in an hour, or add your own free USDA key under Goals.' : '';
+    if (offErr && usdaErr) return notFound(code, 'Couldn’t reach the food databases. Try again in a moment.' + limit);
+    if (name) return notFound(code, `Found “${name}”, but neither database has its nutrition data.` + limit, name);
+    notFound(code, 'This product isn’t in Open Food Facts or USDA FoodData Central yet.' + limit);
   }
   function showLoading(text) {
     ['scan', 'search', 'saved', 'manual'].forEach(t => $('#pane-' + t).hidden = true);
@@ -839,7 +893,7 @@ h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance;font-weight:700}
             <input class="inp" id="pname" value="${p.name === 'Unnamed product' ? '' : esc(p.name)}" placeholder="Product name" autocomplete="off" aria-label="Product name" maxlength="140">
             <button class="btn" type="submit">Save</button>
           </form>
-          ${p.brand ? `<p class="muted">${esc(p.brand)}</p>` : ''}
+          ${p.brand || p.source ? `<p class="muted">${esc([p.brand, p.source ? 'from ' + p.source : ''].filter(Boolean).join(' · '))}</p>` : ''}
         </div>
         <div style="display:flex">
           <button class="star" data-act="edit-name" aria-label="Rename product">${ICON.pencil}</button>
@@ -1504,6 +1558,7 @@ h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance;font-weight:700}
     ev.preventDefault();
     const id = ev.target.id;
     if (id === 'photo-form') return savePhotoForm();
+    if (id === 'usda-form') { pref.set('cl-usda-key', $('#usda-key').value.trim()); $('#usda-key').blur(); return toast($('#usda-key').value.trim() ? 'USDA key saved' : 'Using the shared demo key'); }
     if (id === 'name-form') {
       const p = S.product, name = $('#pname').value.trim().slice(0, 140);
       if (!p || !name) { $('#pname').focus(); return; }
