@@ -54,11 +54,29 @@ h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance;font-weight:700}
 
 /* Day header */
 .dayhead{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;gap:8px}
-.daytitle{text-align:center;position:relative;display:block;cursor:pointer;border-radius:12px}
+.daytitle{text-align:center;position:relative;display:block;cursor:pointer;border-radius:12px;background:none;border:none;padding:2px 0;width:100%;color:inherit;font:inherit}
 .daytitle p{display:inline-flex;align-items:center;gap:4px}
 .daytitle p svg{width:14px;height:14px}
-/* Invisible date box over the title: tapping it opens the iPhone date picker */
-.daypick{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;border:0;padding:0;font-size:16px;-webkit-appearance:none;appearance:none;cursor:pointer}
+/* Small month calendar that opens from the date at the top */
+.calpop{position:fixed;inset:0 0 calc(-1 * var(--gap,0px));z-index:55}
+.calpop .scrim{background:rgba(8,14,10,.25)}
+.cal{position:absolute;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 76px);width:min(300px,calc(100% - 32px));background:var(--surface);border-radius:18px;padding:12px;box-shadow:0 12px 32px rgba(0,0,0,.22);display:flex;flex-direction:column;gap:6px;animation:calin .15s ease}
+@keyframes calin{from{opacity:0;transform:translate(-50%,-6px)}to{opacity:1;transform:translateX(-50%)}}
+.cal-h{display:grid;grid-template-columns:36px 1fr 36px;align-items:center}
+.cal-h b{text-align:center;font-size:15px}
+.cal-h button{width:36px;height:36px;border:none;background:none;border-radius:10px;display:grid;place-items:center;color:var(--fg)}
+.cal-h button svg{width:18px;height:18px}
+.cal-h button:disabled{opacity:.3}
+.cal-g{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
+.cal-g span{font-size:11px;color:var(--muted);font-weight:600;padding:2px 0}
+.cal-g button{height:34px;border:none;background:none;border-radius:10px;font-size:14px;color:var(--fg);position:relative;padding:0}
+.cal-g button:disabled{color:var(--muted);opacity:.4}
+.cal-g button.today{box-shadow:inset 0 0 0 1.5px var(--accent)}
+.cal-g button.sel{background:var(--accent);color:var(--accent-ink);font-weight:700}
+.cal-g button.has::after{content:"";position:absolute;left:50%;bottom:4px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--accent)}
+.cal-g button.sel.has::after{background:var(--accent-ink)}
+.cal-f{display:flex;justify-content:center}
+.cal-f button{border:none;background:var(--sunk);border-radius:10px;padding:7px 14px;font-size:13px;font-weight:600;color:var(--fg)}
 .daytitle h1{font-size:26px;letter-spacing:-.01em}
 .daytitle p{margin:0;color:var(--muted);font-size:13px}
 .icon-btn{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;padding:0}
@@ -346,6 +364,10 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
 
 <input type="file" id="import-file" accept="application/json,.json" hidden>
 <input type="file" id="photo-file" accept="image/*" hidden>
+<div class="calpop" id="calpop" hidden role="dialog" aria-modal="true" aria-label="Pick a day">
+  <div class="scrim" data-act="cal-close"></div>
+  <div class="cal" id="cal"></div>
+</div>
 <div class="sheet" id="psheet" hidden role="dialog" aria-modal="true" aria-label="Progress photo">
   <div class="scrim" data-act="pclose"></div>
   <div class="panel" id="ppanel"></div>
@@ -480,8 +502,7 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
       <div class="stack">
       <header class="dayhead">
         <button class="icon-btn" data-act="prev" aria-label="Previous day">${ICON.prev}</button>
-        <label class="daytitle" aria-label="Pick a day"><h1>${dayTitle(S.date)}</h1><p>${fmtLong(S.date)}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg></p>
-          <input type="date" class="daypick" id="day-pick" value="${S.date}" max="${today()}"></label>
+        <button class="daytitle" data-act="cal" aria-label="Pick a day" aria-haspopup="dialog"><h1>${dayTitle(S.date)}</h1><p>${fmtLong(S.date)}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg></p></button>
         <button class="icon-btn" data-act="next" aria-label="Next day" ${isToday ? 'disabled' : ''}>${ICON.next}</button>
       </header>
       ${backupNudge()}
@@ -1200,6 +1221,31 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
     });
   }
 
+  // ---------- Day calendar ----------
+  function renderCal() {
+    const [y, m] = S.calMonth.split('-').map(Number);
+    const first = new Date(y, m - 1, 1), days = new Date(y, m, 0).getDate();
+    const lead = (first.getDay() + 6) % 7;  // weeks start on Monday
+    const t0 = today(), thisMonth = t0.slice(0, 7);
+    const cells = [];
+    for (let i = 0; i < lead; i++) cells.push('<i></i>');
+    for (let d = 1; d <= days; d++) {
+      const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      const cls = [iso === S.date ? 'sel' : '', iso === t0 ? 'today' : '', (S.days[iso] || []).length ? 'has' : ''].filter(Boolean).join(' ');
+      cells.push(`<button class="${cls}" data-act="cal-day" data-date="${iso}" ${iso > t0 ? 'disabled' : ''} aria-label="${esc(fmtLong(iso))}">${d}</button>`);
+    }
+    $('#cal').innerHTML = `
+      <div class="cal-h">
+        <button data-act="cal-month" data-step="-1" aria-label="Previous month">${ICON.prev}</button>
+        <b>${first.toLocaleDateString('en-GB', {month: 'long', year: 'numeric'})}</b>
+        <button data-act="cal-month" data-step="1" aria-label="Next month" ${S.calMonth >= thisMonth ? 'disabled' : ''}>${ICON.next}</button>
+      </div>
+      <div class="cal-g">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(d => `<span>${d}</span>`).join('')}${cells.join('')}</div>
+      ${S.date !== t0 ? '<div class="cal-f"><button data-act="cal-day" data-date="' + t0 + '">Go to today</button></div>' : ''}`;
+  }
+  function openCal() { S.calMonth = S.date.slice(0, 7); renderCal(); $('#calpop').hidden = false; }
+  function closeCal() { $('#calpop').hidden = true; }
+
   // ---------- Progress photos ----------
   // Stored in IndexedDB on this phone (too big for localStorage). Each record: {id, date, weight, note, t, img: Blob, thumb: Blob}
   const PDB = (() => {
@@ -1486,11 +1532,18 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
 
   // ---------- Events ----------
   document.addEventListener('click', ev => {
-    if (ev.target.id === 'day-pick' && ev.target.showPicker) { try { ev.target.showPicker(); } catch {} }
     const t = ev.target.closest('[data-act]');
     if (!t) return;
     const a = t.dataset.act;
     if (a === 'view') { S.view = t.dataset.view; render(); window.scrollTo(0, 0); }
+    else if (a === 'cal') { openCal(); }
+    else if (a === 'cal-close') { closeCal(); }
+    else if (a === 'cal-day') { const d = t.dataset.date; if (d && d <= today()) { S.date = d; closeCal(); render(); } }
+    else if (a === 'cal-month') {
+      const [y, m] = S.calMonth.split('-').map(Number), dt = new Date(y, m - 1 + Number(t.dataset.step), 1);
+      const next = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+      if (next <= today().slice(0, 7)) { S.calMonth = next; renderCal(); }
+    }
     else if (a === 'prev') { S.date = addDays(S.date, -1); render(); }
     else if (a === 'next') { if (S.date < today()) { S.date = addDays(S.date, 1); render(); } }
     else if (a === 'open-day') { S.date = t.dataset.date; S.view = 'today'; render(); window.scrollTo(0, 0); }
@@ -1600,7 +1653,6 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
   document.addEventListener('change', ev => {
     if (ev.target.id === 'import-file' && ev.target.files && ev.target.files[0]) importFile(ev.target.files[0]);
     if (ev.target.id === 'photo-file' && ev.target.files && ev.target.files[0]) pickedPhoto(ev.target.files[0]);
-    if (ev.target.id === 'day-pick') { const v = ev.target.value; if (/^\d{4}-\d{2}-\d{2}$/.test(v)) { S.date = v > today() ? today() : v; render(); } }
     if (ev.target.id === 'cmp-a' || ev.target.id === 'cmp-b') comparePhotos($('#cmp-a').value, $('#cmp-b').value);
   });
   document.addEventListener('submit', ev => {
@@ -1667,6 +1719,7 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
   document.addEventListener('keydown', ev => {
     if (ev.key !== 'Escape') return;
     if (!$('#dialog').hidden) $('#dialog').hidden = true;
+    else if (!$('#calpop').hidden) closeCal();
     else if (!$('#psheet').hidden) closePSheet();
     else if (!$('#sheet').hidden) closeSheet();
   });
@@ -1708,9 +1761,12 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
     // Check for a new version on every open, and switch to it as soon as it arrives.
     const hadController = !!navigator.serviceWorker.controller;
     let updatePending = false;
-    const busy = () => !$('#sheet').hidden || !$('#psheet').hidden || !$('#dialog').hidden;
+    const busy = () => !$('#sheet').hidden || !$('#psheet').hidden || !$('#dialog').hidden || !$('#calpop').hidden;
     navigator.serviceWorker.register('sw.js', {updateViaCache: 'none'}).then(reg => {
-      document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+      const check = () => reg.update().catch(() => {});
+      check();
+      setInterval(check, 30 * 60 * 1000);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
     }).catch(() => {});
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (!hadController || updatePending) return;
