@@ -309,6 +309,7 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
     </section>
 
     <form id="pane-manual" class="form" hidden>
+      <p class="banner" id="m-code" hidden></p>
       <div class="field"><label for="m-name">Food</label><input class="inp" id="m-name" required placeholder="Greek yogurt" autocomplete="off"></div>
       <div class="field"><label for="m-g">Amount eaten (optional)</label>
         <div class="amount"><input class="inp num" id="m-g" type="number" inputmode="decimal" min="0" step="any" placeholder="e.g. 150">
@@ -402,6 +403,7 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
       favorites: Array.isArray(p && p.favorites) ? p.favorites.filter(x => x && x.name) : [],
       units: (p && p.units && typeof p.units === 'object') ? p.units : {},  // barcode -> 'g' | 'ml', set with the g/ml switch
       names: (p && p.names && typeof p.names === 'object') ? p.names : {},  // barcode -> your own product name, set with the pencil
+      custom: (p && p.custom && typeof p.custom === 'object') ? p.custom : {},  // barcode -> food you entered by hand after a failed scan
     };
   }
   function normDays(d) {
@@ -646,6 +648,7 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
   }
   function openSheet({meal, edit} = {}) {
     S.editId = edit ? edit.id : null;
+    setPendingCode(null);
     S.meal = edit ? (edit.meal || 'snack') : (meal || (S.date === today() ? mealForNow() : 'lunch'));
     renderMealPick();
     $('#sheet-title').textContent = edit ? 'Edit entry' : `Log food · ${dayTitle(S.date)}`;
@@ -716,6 +719,7 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
       const e = {id: uid(), name: String(it.name).slice(0, 140) || 'Food', kcal: r0(it.kcal), p: r1(it.p), c: r1(it.c), f: r1(it.f), meal: S.meal, t: t + i};
       if (it.per100) Object.assign(e, {per100: it.per100, g: r1(it.g), u: it.u || 'g', brand: it.brand || '', code: it.code || ''});
       if (it.nosave) e.nosave = true;
+      if (it.code && !e.code) e.code = it.code;
       list.push(e);
     });
     setDay(S.date, list);
@@ -830,11 +834,34 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
     return (j.products || []).map(p => toProduct(p)).filter(p => p.per100);
   }
 
+  // A barcode waiting to be remembered while you type its food in by hand.
+  function setPendingCode(code) {
+    S.pendingCode = code || null;
+    const el = $('#m-code'); if (!el) return;
+    el.hidden = !code;
+    if (code) el.textContent = `Barcode ${code} will be remembered, so next time you scan it this food comes up. Fill in the amount so it scales.`;
+  }
+  // Your own food for a barcode, saved from the Manual tab.
+  function customProduct(code) {
+    const c = (S.profile.custom || {})[code];
+    if (!c) return null;
+    return {code, name: (S.profile.names || {})[code] || c.name, brand: '', source: 'your saved barcode', per100: c.per100 || null, unit: (S.profile.units || {})[code] || c.u || 'g', serving: 0, servingLabel: '', pack: 0, totals: c.per100 ? null : c};
+  }
   async function handleCode(code) {
     code = String(code).replace(/\D/g, '');
     if (code.length < 6) { toast('That doesn’t look like a barcode number.'); return; }
     Scanner.stop(); scanUI(false);
     $('#code').value = code;
+    const mine = customProduct(code);
+    if (mine && mine.per100) return showProduct(mine);
+    if (mine) {
+      // Saved without an amount: open it filled in, ready to add.
+      showTab('manual');
+      $('#m-name').value = mine.name; $('#m-kcal').value = r0(mine.totals.kcal);
+      $('#m-p').value = r1(mine.totals.p) || ''; $('#m-c').value = r1(mine.totals.c) || ''; $('#m-f').value = r1(mine.totals.f) || '';
+      setPendingCode(code); updateManual();
+      return toast('Found in your saved barcodes');
+    }
     showLoading(`Looking up ${code}…`);
     if (!navigator.onLine) return notFound(code, 'You’re offline. Barcode lookup needs internet.');
     let off = null, offErr = false, usda = null, usdaErr = null;
@@ -866,7 +893,7 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
       <p style="margin:0;font-weight:600">${esc(msg)}</p>
       <p class="muted">Enter the numbers from the package label instead.</p>
       <div class="row"><button class="btn ghost" data-act="back-scan">Scan again</button>
-      <button class="btn" data-act="to-manual" data-name="${esc(name || '')}">Enter manually</button></div></div>`;
+      <button class="btn" data-act="to-manual" data-name="${esc(name || '')}" data-code="${esc(code || '')}">Enter manually</button></div></div>`;
   }
 
   // The amount you logged most recently for this product (matched by barcode, or by name if it has none).
@@ -1418,7 +1445,7 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
         const p = normProfile(data.profile);
         const favs = [...S.profile.favorites];
         p.favorites.forEach(f => { if (!isFav(f.name)) favs.push(f); });
-        S.profile = {...S.profile, favorites: favs};
+        S.profile = {...S.profile, favorites: favs, custom: {...p.custom, ...(S.profile.custom || {})}};
         persist(); render(); toast('Backup merged'); addPhotos();
       }},
       {label: 'Replace my log', cls: 'danger', run: () => { S.days = days; S.profile = normProfile(data.profile); persist(); render(); toast('Backup restored'); addPhotos(); }},
@@ -1462,7 +1489,7 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
     else if (a === 'open-day') { S.date = t.dataset.date; S.view = 'today'; render(); window.scrollTo(0, 0); }
     else if (a === 'add') { openSheet({meal: t.dataset.meal}); }
     else if (a === 'close') { closeSheet(); }
-    else if (a === 'tab') { showTab(t.dataset.tab); }
+    else if (a === 'tab') { setPendingCode(null); showTab(t.dataset.tab); }
     else if (a === 'meal') { S.meal = t.dataset.meal; renderMealPick(); }
     else if (a === 'edit') { const e = (S.days[S.date] || []).find(x => x.id === t.dataset.id); if (e) openSheet({edit: e}); }
     else if (a === 'del') {
@@ -1476,7 +1503,7 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
     else if (a === 'back-scan') { showTab('scan'); }
     else if (a === 'back-search') { showTab('search'); }
     else if (a === 'back-saved') { showTab('saved'); }
-    else if (a === 'to-manual') { const n = t.dataset.name; showTab('manual'); if (n) $('#m-name').value = n; $('#m-kcal').focus(); }
+    else if (a === 'to-manual') { const n = t.dataset.name; showTab('manual'); if (n) $('#m-name').value = n; setPendingCode(t.dataset.code); $('#m-kcal').focus(); }
     else if (a === 'result') { const p = S.results && S.results[+t.dataset.i]; if (p) showProduct(p); }
     else if (a === 'm-unit') { S.mUnit = t.dataset.u; updateManual(); }
     else if (a === 'm-mode') { S.mMode = t.dataset.m; updateManual(); }
@@ -1602,6 +1629,15 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
       const mark = e => { if (keep) delete e.nosave; else e.nosave = true; return e; };
       const mc = manualCalc();
       if (mc.g > 0) Object.assign(item, {kcal: mc.kcal, p: mc.p, c: mc.c, f: mc.f, per100: mc.per100, g: mc.g, u: S.mUnit || 'g'});
+      if (S.pendingCode && !S.editId) {
+        const code = S.pendingCode;
+        item.code = code;
+        const saved = item.per100 ? {name: item.name, per100: item.per100, u: item.u}
+          : {name: item.name, kcal: r0(item.kcal), p: r1(item.p), c: r1(item.c), f: r1(item.f)};
+        const names = {...(S.profile.names || {})}; delete names[code];
+        setProfile({...S.profile, names, custom: {...(S.profile.custom || {}), [code]: saved}});
+        setPendingCode(null);
+      }
       if (S.editId && item.per100) {
         const list = (S.days[S.date] || []).map(e => e.id !== S.editId ? e : mark({...e, name: item.name, kcal: r0(item.kcal), p: r1(item.p), c: r1(item.c), f: r1(item.f), per100: item.per100, g: r1(item.g), u: item.u, meal: S.meal}));
         setDay(S.date, list); toast('Entry updated');
