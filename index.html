@@ -157,7 +157,7 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
 .pempty svg{width:44px;height:44px;color:var(--muted)}
 
 /* Tab bar + FAB */
-.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px);padding-left:max(8px,env(safe-area-inset-left,0px));padding-right:calc(env(safe-area-inset-right,0px) + 88px)}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--surface);box-shadow:0 120px 0 var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px);padding-left:max(8px,env(safe-area-inset-left,0px));padding-right:calc(env(safe-area-inset-right,0px) + 88px)}
 .tabbar nav{max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr)}
 .tab{background:none;border:none;padding:8px 0 10px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;font-weight:600;color:var(--muted)}
 .tab svg{width:22px;height:22px}
@@ -657,7 +657,9 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
       showTab(pref.get('cl-tab', 'scan'));
     }
   }
+  function settleView() { setTimeout(() => window.scrollTo(window.scrollX, window.scrollY), 60); }
   function closeSheet() {
+    settleView();
     Scanner.stop(); scanUI(false);
     if (searchCtl) searchCtl.abort();
     $('#sheet').hidden = true;
@@ -1240,13 +1242,17 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
     if (!P) { $('#view').innerHTML = `<div class="stack"><header><h1 style="font-size:26px">Progress</h1></header><div class="loading"><div class="spin"></div>Loading photos…</div></div>`; return; }
     const weighed = P.filter(x => num(x.weight)).slice().sort((a, b) => a.date.localeCompare(b.date) || a.t - b.t);
     let stats = '';
-    if (weighed.length >= 2) {
-      const first = weighed[0], last = weighed[weighed.length - 1], d = num(last.weight) - num(first.weight);
+    const dm = s => parseD(s).toLocaleDateString('en-GB', {day: 'numeric', month: 'short'});
+    if (weighed.length && weighed[0].date !== weighed[weighed.length - 1].date) {
+      const first = weighed[0], last = weighed[weighed.length - 1], d = Math.round((num(last.weight) - num(first.weight)) * 10) / 10;
       stats = `<div class="stats">
-        <div class="stat"><b class="num">${kg(first.weight)}</b><span>Start · ${fmtShort(first.date)}</span></div>
-        <div class="stat"><b class="num">${kg(last.weight)}</b><span>Latest · ${fmtShort(last.date)}</span></div>
-        <div class="stat"><b class="num" style="color:var(${d > 0 ? '--over' : '--accent'})">${d > 0 ? '+' : d < 0 ? '−' : ''}${kg(Math.abs(d))}</b><span>Change</span></div>
+        <div class="stat"><b class="num">${kg(first.weight)}</b><span>Start<br>${dm(first.date)}</span></div>
+        <div class="stat"><b class="num">${kg(last.weight)}</b><span>Latest<br>${dm(last.date)}</span></div>
+        <div class="stat"><b class="num" style="color:var(${d > 0 ? '--over' : d < 0 ? '--accent' : '--fg'})">${d > 0 ? '+' : d < 0 ? '−' : ''}${kg(Math.abs(d))}</b><span>Change<br>${Math.round((parseD(last.date) - parseD(first.date)) / 86400000)} days</span></div>
       </div>`;
+    } else if (weighed.length) {
+      const last = weighed[weighed.length - 1];
+      stats = `<div class="stat"><b class="num">${kg(last.weight)}</b><span>Weight on ${dm(last.date)}. Add a photo with your weight on another day to see the change.</span></div>`;
     }
     const groups = [];
     P.forEach(x => {
@@ -1281,6 +1287,7 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
   function closePSheet() {
     $('#psheet').hidden = true;
     document.body.style.overflow = '';
+    settleView();
     fullURLs.forEach(u => URL.revokeObjectURL(u)); fullURLs = [];
     S.pdraft = null;
   }
@@ -1308,10 +1315,13 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
     } catch { toast('That photo couldn’t be opened. Try another one.'); }
   }
   async function savePhotoForm() {
-    const d = S.pdraft; if (!d) return;
+    const d = S.pdraft; if (!d || S.psaving) return;
     const date = $('#ph-date').value;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { $('#ph-date').focus(); return; }
     const fields = {date, weight: r1($('#ph-w').value) || '', note: $('#ph-note').value.trim().slice(0, 200)};
+    const btn = $('#photo-form button[type=submit]');
+    S.psaving = true; btn.disabled = true; btn.textContent = 'Saving…';
+    document.activeElement && document.activeElement.blur && document.activeElement.blur();
     try {
       let rec;
       if (d.id) rec = {...S.photos.find(x => x.id === d.id), ...fields};
@@ -1320,7 +1330,10 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
       S.photos = [...S.photos.filter(x => x.id !== rec.id), rec]; sortPhotos();
       closePSheet(); S.view = 'progress'; render();
       toast(d.id ? 'Photo updated' : 'Photo saved');
-    } catch { toast('Couldn’t save the photo. Phone storage may be full.'); }
+    } catch {
+      toast('Couldn’t save the photo. Phone storage may be full.');
+      if (btn.isConnected) { btn.disabled = false; btn.textContent = d.id ? 'Save changes' : 'Save photo'; }
+    } finally { S.psaving = false; }
   }
 
   function viewPhoto(id) {
@@ -1659,6 +1672,9 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
   // Ask the browser to keep this app's storage (no prompt on iPhone)
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch {}
   loadPhotos();
+  const settle = () => setTimeout(() => { if (!document.activeElement || !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) window.scrollTo(window.scrollX, window.scrollY); }, 120);
+  document.addEventListener('focusout', settle);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', settle);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 
   render();
