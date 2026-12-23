@@ -189,11 +189,6 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
 .scanbox .scan-msg{position:absolute;left:0;right:0;bottom:10px;text-align:center;color:#fff;font-size:13px;font-weight:600;text-shadow:0 1px 3px rgba(0,0,0,.6)}
 .scan-off{display:grid;place-items:center;text-align:center;gap:10px;padding:24px;border:1.5px dashed var(--line);border-radius:16px}
 .code-row{display:grid;grid-template-columns:1fr auto;gap:8px}
-#pane-scan.prefer-photo .photo-scan{order:-1}
-#scan-hint{text-align:center}
-.photo-scan{display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;position:relative}
-.photo-scan svg{width:20px;height:20px}
-.photo-scan input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 
 /* Product */
 .product{border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:12px}
@@ -282,12 +277,6 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
         <p class="muted" id="scan-off-msg">Point the camera at the barcode on the package.</p>
         <button class="btn" id="scan-start" data-act="scan-start">Start camera</button>
       </div>
-      <p class="muted" id="scan-hint">The live camera needs your permission each time the app opens. “Take a photo” uses the iPhone camera and never asks.</p>
-      <label class="btn ghost photo-scan" for="barcode-photo">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
-        Take a photo of the barcode
-        <input type="file" id="barcode-photo" accept="image/*" capture="environment">
-      </label>
       <form class="code-row" id="code-form">
         <input class="inp num" id="code" inputmode="numeric" pattern="[0-9]*" placeholder="Or type the barcode number" autocomplete="off" aria-label="Barcode number">
         <button class="btn ghost" type="submit">Look up</button>
@@ -644,7 +633,7 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
     if (tab === 'saved') renderSaved();
     if (tab === 'search') { renderLocalMatches($('#q').value); if (!S.editId) $('#q').focus(); }
     if (tab === 'scan') { getDetector().catch(() => {}); applyScanPref(); }
-    if (tab === 'scan' && Scanner.everStarted && autostart && pref.get('cl-scan-method', 'live') !== 'photo') startScan();
+    if (tab === 'scan' && Scanner.everStarted && autostart) startScan();
   }
   function openSheet({meal, edit} = {}) {
     S.editId = edit ? edit.id : null;
@@ -1185,13 +1174,9 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
     $('#scan-off').hidden = on;
     if (msg) $('#scan-off-msg').textContent = msg;
   }
-  // Whichever scan method you used last becomes the main button.
   function applyScanPref() {
-    const photo = pref.get('cl-scan-method', 'live') === 'photo';
-    $('#pane-scan').classList.toggle('prefer-photo', photo);
-    document.querySelector('.photo-scan').classList.toggle('ghost', !photo);
-    $('#scan-start').classList.toggle('ghost', photo);
-    $('#scan-start').textContent = photo ? 'Use live camera instead' : 'Start camera';
+    $('#scan-start').classList.remove('ghost');
+    $('#scan-start').textContent = 'Start camera';
   }
   function startScan() {
     pref.set('cl-scan-method', 'live'); applyScanPref();
@@ -1594,7 +1579,6 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
     if (ev.target.id === 'import-file' && ev.target.files && ev.target.files[0]) importFile(ev.target.files[0]);
     if (ev.target.id === 'photo-file' && ev.target.files && ev.target.files[0]) pickedPhoto(ev.target.files[0]);
     if (ev.target.id === 'cmp-a' || ev.target.id === 'cmp-b') comparePhotos($('#cmp-a').value, $('#cmp-b').value);
-    if (ev.target.id === 'barcode-photo' && ev.target.files && ev.target.files[0]) { const f = ev.target.files[0]; ev.target.value = ''; scanPhoto(f); }
   });
   document.addEventListener('submit', ev => {
     ev.preventDefault();
