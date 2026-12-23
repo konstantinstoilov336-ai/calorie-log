@@ -1704,7 +1704,22 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
   const settle = () => setTimeout(() => { if (!document.activeElement || !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) window.scrollTo(window.scrollX, window.scrollY); }, 120);
   document.addEventListener('focusout', settle);
   if (window.visualViewport) window.visualViewport.addEventListener('resize', settle);
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    // Check for a new version on every open, and switch to it as soon as it arrives.
+    const hadController = !!navigator.serviceWorker.controller;
+    let updatePending = false;
+    const busy = () => !$('#sheet').hidden || !$('#psheet').hidden || !$('#dialog').hidden;
+    navigator.serviceWorker.register('sw.js', {updateViaCache: 'none'}).then(reg => {
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+    }).catch(() => {});
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || updatePending) return;
+      updatePending = true;
+      if (!busy()) location.reload();
+    });
+    // If you were in the middle of something, update the next time the app goes to the background.
+    document.addEventListener('visibilitychange', () => { if (document.hidden && updatePending) location.reload(); });
+  }
 
   render();
 

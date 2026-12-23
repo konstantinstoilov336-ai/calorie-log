@@ -1,6 +1,6 @@
 // Calorie Log service worker: makes the app open offline.
 // Bump VERSION whenever you upload changed files so phones pick up the update.
-const VERSION = 'v18';
+const VERSION = 'v19';
 const SHELL = `shell-${VERSION}`;
 const RUNTIME = 'runtime-v1';
 const SHELL_FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
@@ -28,7 +28,8 @@ self.addEventListener('fetch', e => {
   // App files: network first so updates arrive, cached copy when offline.
   if (url.origin === location.origin) {
     e.respondWith(
-      fetch(req)
+      // no-cache: always ask GitHub for the newest file instead of a copy cached for up to 10 minutes
+      fetch(req, {cache: 'no-cache'})
         .then(res => {
           if (res.ok) { const copy = res.clone(); caches.open(SHELL).then(c => c.put(req, copy)); }
           return res;
