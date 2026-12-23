@@ -633,7 +633,7 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
     if (tab === 'saved') renderSaved();
     if (tab === 'search') { renderLocalMatches($('#q').value); if (!S.editId) $('#q').focus(); }
     if (tab === 'scan') { getDetector().catch(() => {}); applyScanPref(); }
-    if (tab === 'scan' && Scanner.everStarted && autostart) startScan();
+    if (tab === 'scan' && autostart) startScan();  // open the camera straight away
   }
   function openSheet({meal, edit} = {}) {
     S.editId = edit ? edit.id : null;
