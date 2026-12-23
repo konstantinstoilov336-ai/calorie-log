@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Calorie Log</title>
 <meta name="description" content="Personal calorie and macro tracker">
 <meta name="theme-color" content="#1E7A4C">
@@ -35,7 +35,7 @@
 [hidden]{display:none!important}
 html,body{margin:0}
 /* The page canvas matches the tab bar, so any strip iPhone leaves under it blends in */
-html{background:var(--surface)}
+html{background:var(--surface);touch-action:pan-x pan-y}  /* no pinch or double-tap zoom */
 body{background:var(--bg);min-height:100vh}
 body{color:var(--fg);font-family:var(--body);font-size:16px;line-height:1.4;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:30}
@@ -1376,7 +1376,7 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
     const days = Math.round((parseD(B.date) - parseD(A.date)) / 86400000);
     const dw = num(A.weight) && num(B.weight) ? num(B.weight) - num(A.weight) : null;
     const fig = (x, id, label) => `<figure><label class="sec-h" for="${id}" style="margin:0">${label}</label>
-      <select class="inp" id="${id}" style="padding:8px;font-size:14px">${opts(x.id)}</select>
+      <select class="inp" id="${id}" style="padding:8px">${opts(x.id)}</select>
       <img src="${fullURL(x)}" alt="Photo from ${esc(fmtLong(x.date))}">
       <figcaption class="num">${esc(fmtShort(x.date))}${num(x.weight) ? ' · ' + kg(x.weight) : ''}</figcaption></figure>`;
     openPSheet(`${pHead('Compare')}
@@ -1675,6 +1675,9 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
   // Ask the browser to keep this app's storage (no prompt on iPhone)
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch {}
   loadPhotos();
+  // Keep the app at a fixed size: block pinch zoom on iPhone (Safari ignores the viewport setting for this).
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), {passive: false}));
+  document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, {passive: false});
   // iPhone Home Screen apps can get a page that stops short of the bottom of the screen.
   // Measure the missing strip and let the bottom bar, + button and sheets extend over it.
   function fixGap() {
