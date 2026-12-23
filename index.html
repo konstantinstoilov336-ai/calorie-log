@@ -219,6 +219,16 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
 .product{border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:12px}
 .product h3{font-size:19px}
 .per100{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center}
+.nutr-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.nutr-h .sec-h{margin:0}
+.linkbtn{border:none;background:var(--sunk);border-radius:10px;padding:6px 12px;font-size:13px;font-weight:600;color:var(--fg)}
+.nutr-form{display:flex;flex-direction:column;gap:10px;background:var(--bg);border-radius:14px;padding:12px}
+.nutr-base{display:flex;align-items:center;gap:8px;font-size:15px;flex-wrap:wrap}
+.nutr-base .inp{width:90px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.grid4 .field{min-width:0}
+.grid4 label{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:600}
+.grid4 .inp{padding:10px 8px}
 .per100 div{background:var(--bg);border-radius:10px;padding:8px 4px}
 .per100 b{display:block;font-size:16px}
 .per100 span{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
@@ -957,7 +967,7 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
           <button class="star" data-act="fav-product" aria-pressed="${fav}" aria-label="${fav ? 'Remove from' : 'Add to'} favourites">${ICON.star}</button>
         </div>
       </div>
-      <div><p class="sec-h" style="margin-bottom:6px">Per 100 ${u}</p>
+      <div id="nutr-box"><div class="nutr-h"><p class="sec-h">Per 100 ${u}</p><button class="linkbtn" data-act="edit-nutr">Edit</button></div>
       <div class="per100 num">
         <div><b>${fmt(p.per100.kcal)}</b><span>kcal</span></div>
         <div><b>${r1(p.per100.p)}</b><span>Prot g</span></div>
@@ -978,6 +988,47 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
       ${S.editId ? '' : `<button class="btn ghost" data-act="back-${S.tab === 'search' ? 'search' : S.tab === 'saved' ? 'saved' : 'scan'}">Back</button>`}
     </div>`;
     updateTotals();
+  }
+  // Fix a product's nutrition, e.g. when the database gave values per serving instead of per 100 g.
+  function editNutrition() {
+    const p = S.product; if (!p) return;
+    const u = unitLabel(p.unit), v = p.per100;
+    const f = (id, label, val) => `<div class="field"><label for="${id}">${label}</label><input class="inp num" id="${id}" type="number" inputmode="decimal" min="0" step="any" value="${r1(val) || ''}" placeholder="0"></div>`;
+    $('#nutr-box').innerHTML = `<form class="nutr-form" id="nutr-form">
+      <p class="muted" style="font-size:14px">Copy the numbers from the label. If the label gives them per serving, put the serving size here.</p>
+      <label class="nutr-base">These values are per <input class="inp num" id="n-base" type="number" inputmode="decimal" min="1" step="any" value="100" required> ${u}</label>
+      <div class="grid4">${f('n-kcal', 'kcal', v.kcal)}${f('n-p', 'Prot g', v.p)}${f('n-c', 'Carb g', v.c)}${f('n-f', 'Fat g', v.f)}</div>
+      <p class="muted" id="n-check"></p>
+      <div class="row"><button type="button" class="btn ghost" data-act="cancel-nutr">Cancel</button><button class="btn" type="submit">Save nutrition</button></div>
+    </form>`;
+    updateNutrCheck();
+    const b = $('#n-base'); b.focus(); b.select();
+  }
+  function updateNutrCheck() {
+    const el = $('#n-check'); if (!el) return;
+    const base = num($('#n-base').value), k = num($('#n-kcal').value);
+    el.textContent = base && base !== 100 ? `That is ${fmt(k * 100 / base)} kcal per 100 ${unitLabel(S.product.unit)}.` : '';
+  }
+  function saveNutrition() {
+    const p = S.product; if (!p) return;
+    const base = num($('#n-base').value);
+    if (!base) { $('#n-base').focus(); return; }
+    const k = 100 / base;
+    const per100 = {kcal: r1(num($('#n-kcal').value) * k), p: r1(num($('#n-p').value) * k), c: r1(num($('#n-c').value) * k), f: r1(num($('#n-f').value) * k)};
+    const amount = num($('#grams').value);
+    const oldName = p.name;
+    p.per100 = per100;
+    // Recalculate everything already logged or saved with this product, and remember the fix for the next scan.
+    const same = e => e.per100 && ((p.code && e.code === p.code) || (!p.code && favKey(e.name) === favKey(oldName)));
+    const fix = e => { if (!same(e)) return e; const g = num(e.g) / 100; return {...e, per100, kcal: r0(per100.kcal * g), p: r1(per100.p * g), c: r1(per100.c * g), f: r1(per100.f * g)}; };
+    const days = {};
+    for (const [d, list] of Object.entries(S.days)) days[d] = list.map(fix);
+    S.days = days;
+    const custom = p.code ? {...(S.profile.custom || {}), [p.code]: {name: p.name, per100, u: p.unit || 'g'}} : S.profile.custom;
+    setProfile({...S.profile, favorites: S.profile.favorites.map(fix), custom});
+    render();
+    showProduct(p, amount);
+    toast(p.code ? 'Nutrition saved for this barcode' : 'Nutrition saved');
   }
   function productTotals() {
     const p = S.product, g = num($('#grams') && $('#grams').value), k = g / 100;
@@ -1568,6 +1619,8 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
     else if (a === 'm-unit') { S.mUnit = t.dataset.u; updateManual(); }
     else if (a === 'm-mode') { S.mMode = t.dataset.m; updateManual(); }
     else if (a === 'preset') { $('#grams').value = r1(t.dataset.g); updateTotals(); }
+    else if (a === 'edit-nutr') { editNutrition(); }
+    else if (a === 'cancel-nutr') { if (S.product) showProduct(S.product, num($('#grams').value)); }
     else if (a === 'edit-name') {
       const f = $('#name-form'); if (!f) return;
       f.hidden = !f.hidden; $('#pname-show').hidden = !f.hidden;
@@ -1645,6 +1698,7 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
 
   document.addEventListener('input', ev => {
     if (ev.target.id === 'grams') updateTotals();
+    if (ev.target.closest('#nutr-form')) updateNutrCheck();
     if (ev.target.closest('#pane-manual')) updateManual();
     if (ev.target.closest('#goals-form')) updateCheck();
     if (ev.target.id === 'saved-q') renderSaved();
@@ -1660,6 +1714,7 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
     const id = ev.target.id;
     if (id === 'photo-form') return savePhotoForm();
     if (id === 'usda-form') { pref.set('cl-usda-key', $('#usda-key').value.trim()); $('#usda-key').blur(); return toast($('#usda-key').value.trim() ? 'USDA key saved' : 'Using the shared demo key'); }
+    if (id === 'nutr-form') return saveNutrition();
     if (id === 'name-form') {
       const p = S.product, name = $('#pname').value.trim().slice(0, 140);
       if (!p || !name) { $('#pname').focus(); return; }
