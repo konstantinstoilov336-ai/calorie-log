@@ -654,7 +654,7 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
       $('#m-p').value = r1(edit.p) || ''; $('#m-c').value = r1(edit.c) || ''; $('#m-f').value = r1(edit.f) || '';
       showTab('manual');
     } else {
-      showTab(pref.get('cl-tab', 'scan'));
+      showTab('scan');  // always open on Scan, camera starts by itself
     }
   }
   function settleView() { setTimeout(() => window.scrollTo(window.scrollX, window.scrollY), 60); }
