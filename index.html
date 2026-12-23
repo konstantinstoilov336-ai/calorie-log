@@ -54,7 +54,11 @@ h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance;font-weight:700}
 
 /* Day header */
 .dayhead{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;gap:8px}
-.daytitle{text-align:center}
+.daytitle{text-align:center;position:relative;display:block;cursor:pointer;border-radius:12px}
+.daytitle p{display:inline-flex;align-items:center;gap:4px}
+.daytitle p svg{width:14px;height:14px}
+/* Invisible date box over the title: tapping it opens the iPhone date picker */
+.daypick{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;border:0;padding:0;font-size:16px;-webkit-appearance:none;appearance:none;cursor:pointer}
 .daytitle h1{font-size:26px;letter-spacing:-.01em}
 .daytitle p{margin:0;color:var(--muted);font-size:13px}
 .icon-btn{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;padding:0}
@@ -476,7 +480,8 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
       <div class="stack">
       <header class="dayhead">
         <button class="icon-btn" data-act="prev" aria-label="Previous day">${ICON.prev}</button>
-        <div class="daytitle"><h1>${dayTitle(S.date)}</h1><p>${fmtLong(S.date)}</p></div>
+        <label class="daytitle" aria-label="Pick a day"><h1>${dayTitle(S.date)}</h1><p>${fmtLong(S.date)}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg></p>
+          <input type="date" class="daypick" id="day-pick" value="${S.date}" max="${today()}"></label>
         <button class="icon-btn" data-act="next" aria-label="Next day" ${isToday ? 'disabled' : ''}>${ICON.next}</button>
       </header>
       ${backupNudge()}
@@ -1481,6 +1486,7 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
 
   // ---------- Events ----------
   document.addEventListener('click', ev => {
+    if (ev.target.id === 'day-pick' && ev.target.showPicker) { try { ev.target.showPicker(); } catch {} }
     const t = ev.target.closest('[data-act]');
     if (!t) return;
     const a = t.dataset.act;
@@ -1594,6 +1600,7 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
   document.addEventListener('change', ev => {
     if (ev.target.id === 'import-file' && ev.target.files && ev.target.files[0]) importFile(ev.target.files[0]);
     if (ev.target.id === 'photo-file' && ev.target.files && ev.target.files[0]) pickedPhoto(ev.target.files[0]);
+    if (ev.target.id === 'day-pick') { const v = ev.target.value; if (/^\d{4}-\d{2}-\d{2}$/.test(v)) { S.date = v > today() ? today() : v; render(); } }
     if (ev.target.id === 'cmp-a' || ev.target.id === 'cmp-b') comparePhotos($('#cmp-a').value, $('#cmp-b').value);
   });
   document.addEventListener('submit', ev => {
