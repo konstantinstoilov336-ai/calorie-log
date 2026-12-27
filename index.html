@@ -878,7 +878,7 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
     const c = key ? all[key] : null;
     if (!c) return null;
     const names = S.profile.names || {}, units = S.profile.units || {};
-    return {code: key, name: names[key] || names[code] || c.name, brand: c.brand || '', source: 'your saved barcode', per100: c.per100 || null, unit: units[key] || units[code] || c.u || 'g', serving: 0, servingLabel: '', pack: 0, totals: c.per100 ? null : c};
+    return {code: key, name: names[key] || names[code] || c.name, brand: c.brand || '', source: 'your saved barcode', per100: c.per100 || null, unit: units[key] || units[code] || c.u || 'g', serving: num(c.serving) || 0, servingLabel: '', pack: 0, totals: c.per100 ? null : c};
   }
   async function handleCode(code) {
     code = String(code).replace(/\D/g, '');
@@ -1022,6 +1022,7 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
     const amount = num($('#grams').value);
     const oldName = p.name;
     p.per100 = per100;
+    if (base !== 100) p.serving = base;
     // Recalculate everything already logged or saved with this product, and remember the fix for the next scan.
     const same = e => e.per100 && ((p.code && e.code === p.code) || (!p.code && favKey(e.name) === favKey(oldName)));
     const fix = e => { if (!same(e)) return e; const g = num(e.g) / 100; return {...e, per100, kcal: r0(per100.kcal * g), p: r1(per100.p * g), c: r1(per100.c * g), f: r1(per100.f * g)}; };
@@ -1030,7 +1031,7 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
     S.days = days;
     let custom = S.profile.custom || {};
     if (p.code) {
-      const rec = {name: p.name, brand: p.brand || '', per100, u: p.unit || 'g'};
+      const rec = {name: p.name, brand: p.brand || '', per100, u: p.unit || 'g', serving: num(p.serving) || 0};
       custom = {...custom, [p.code]: rec};
       // The database may write the barcode differently (e.g. an extra leading 0) from how the camera read it.
       if (S.scanCode && S.scanCode !== p.code && stripZeros(S.scanCode) === stripZeros(p.code)) custom[S.scanCode] = rec;
