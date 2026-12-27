@@ -324,7 +324,7 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
         <button class="btn ghost" type="submit">Search</button>
       </form>
       <div id="search-local"></div>
-      <div id="search-out"><p class="muted">Start typing. Your own foods show up instantly, and products from Open Food Facts (a free food database) follow a moment later.</p></div>
+      <div id="search-out"><p class="muted">Start typing, e.g. meatballs or кюфтета. Your own foods and common foods show up instantly, and products from Open Food Facts (a free food database) follow a moment later.</p></div>
     </section>
 
     <section id="pane-saved" class="form" hidden>
@@ -1068,6 +1068,78 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
   }
 
   // ---------- Search UI ----------
+  // Common foods with typical values per 100 g (or ml), searchable in English and Bulgarian.
+  // [name, other search words, kcal, protein, carbs, fat, unit, typical serving]
+  const COMMON = [
+    ['Meatballs (кюфтета)', 'кюфте кюфтета meatball', 255, 17, 7, 18, 'g', 50],
+    ['Kebapche (кебапче)', 'кебапчета kebab', 270, 17, 2, 22, 'g', 60],
+    ['Sausage, grilled (наденица)', 'наденица луканка sausage', 300, 14, 2, 26, 'g', 100],
+    ['Ham (шунка)', 'шунка', 145, 21, 1.5, 6, 'g', 30],
+    ['Chicken breast, cooked', 'пилешко гърди пиле chicken', 165, 31, 0, 3.6, 'g', 150],
+    ['Chicken breast, raw', 'пилешко гърди сурово', 120, 22.5, 0, 2.6, 'g', 150],
+    ['Chicken thigh, cooked', 'пилешко бутче пиле', 209, 26, 0, 10.9, 'g', 120],
+    ['Pork chop, cooked', 'свинско пържола свинска', 231, 25.7, 0, 14, 'g', 150],
+    ['Beef steak, cooked', 'телешко говеждо стек', 250, 26, 0, 15, 'g', 150],
+    ['Minced beef, raw', 'кайма телешка', 254, 17.2, 0, 20, 'g', 100],
+    ['Salmon, cooked', 'сьомга риба fish', 206, 22, 0, 12, 'g', 150],
+    ['Tuna, canned in water', 'риба тон тон', 116, 25.5, 0, 0.8, 'g', 100],
+    ['Egg, boiled', 'яйце яйца варено', 155, 12.6, 1.1, 10.6, 'g', 50],
+    ['Egg, fried', 'яйце пържено яйца', 196, 13.6, 0.8, 15, 'g', 50],
+    ['Omelette', 'омлет', 154, 10.6, 0.6, 11.7, 'g', 150],
+    ['White rice, cooked', 'ориз', 130, 2.7, 28, 0.3, 'g', 150],
+    ['Brown rice, cooked', 'кафяв ориз', 123, 2.7, 25.6, 1, 'g', 150],
+    ['Pasta, cooked', 'паста макарони спагети spaghetti', 158, 5.8, 31, 0.9, 'g', 200],
+    ['Spaghetti bolognese', 'спагети болонезе', 130, 6.5, 15, 4.5, 'g', 350],
+    ['Potatoes, boiled', 'картофи варени', 87, 1.9, 20, 0.1, 'g', 200],
+    ['French fries', 'пържени картофи картофки chips', 312, 3.4, 41, 15, 'g', 150],
+    ['Mashed potatoes', 'картофено пюре пюре', 106, 1.9, 16, 4.2, 'g', 200],
+    ['Oats, dry', 'овесени ядки овес oatmeal porridge', 389, 16.9, 66, 6.9, 'g', 50],
+    ['White bread', 'хляб бял', 265, 9, 49, 3.2, 'g', 30],
+    ['Wholegrain bread', 'пълнозърнест хляб хляб', 247, 13, 41, 3.4, 'g', 30],
+    ['Banitsa (баница)', 'баница', 290, 9, 26, 17, 'g', 150],
+    ['Mekitsa (мекица)', 'мекица мекици', 330, 7, 40, 16, 'g', 80],
+    ['Pancakes (палачинки)', 'палачинка палачинки', 227, 6.4, 28, 9.7, 'g', 60],
+    ['Pizza margherita', 'пица', 250, 11, 31, 9, 'g', 100],
+    ['Cheeseburger', 'бургер хамбургер burger', 263, 14.8, 28, 10, 'g', 120],
+    ['Doner kebab in pita (дюнер)', 'дюнер дюнер кебап', 215, 12, 20, 9, 'g', 350],
+    ['Moussaka (мусака)', 'мусака', 140, 7, 10, 8, 'g', 300],
+    ['Bean soup (боб чорба)', 'боб чорба боб', 75, 4.5, 10, 2, 'g', 300],
+    ['Tarator (таратор)', 'таратор', 45, 2, 3, 3, 'g', 300],
+    ['Shopska salad (шопска салата)', 'шопска салата салата', 85, 3.5, 4, 6, 'g', 250],
+    ['Bulgarian white cheese (сирене)', 'сирене бяло саламурено feta', 265, 17, 1, 21, 'g', 50],
+    ['Kashkaval (кашкавал)', 'кашкавал cheese', 360, 25, 1.5, 28, 'g', 30],
+    ['Yogurt 3.6% (кисело мляко)', 'кисело мляко йогурт', 63, 3.5, 4.5, 3.6, 'g', 200],
+    ['Greek yogurt 2%', 'гръцки йогурт', 73, 10, 3.9, 2, 'g', 170],
+    ['Cottage cheese', 'извара', 98, 11, 3.4, 4.3, 'g', 150],
+    ['Milk 3.5% (прясно мляко)', 'прясно мляко мляко', 64, 3.3, 4.8, 3.5, 'ml', 250],
+    ['Butter', 'масло краве', 717, 0.9, 0.1, 81, 'g', 10],
+    ['Olive oil', 'зехтин олио oil', 884, 0, 0, 100, 'g', 10],
+    ['Peanut butter', 'фъстъчено масло', 588, 25, 20, 50, 'g', 15],
+    ['Hummus', 'хумус', 166, 7.9, 14.3, 9.6, 'g', 50],
+    ['Whey protein powder', 'протеин суроватъчен protein', 400, 80, 8, 6, 'g', 30],
+    ['Banana', 'банан', 89, 1.1, 22.8, 0.3, 'g', 120],
+    ['Apple', 'ябълка', 52, 0.3, 13.8, 0.2, 'g', 180],
+    ['Orange', 'портокал', 47, 0.9, 11.8, 0.1, 'g', 150],
+    ['Grapes', 'грозде', 69, 0.7, 18, 0.2, 'g', 150],
+    ['Strawberries', 'ягоди', 32, 0.7, 7.7, 0.3, 'g', 150],
+    ['Tomato', 'домат домати', 18, 0.9, 3.9, 0.2, 'g', 120],
+    ['Cucumber', 'краставица краставици', 15, 0.7, 3.6, 0.1, 'g', 150],
+    ['Avocado', 'авокадо', 160, 2, 8.5, 14.7, 'g', 70],
+    ['Broccoli, cooked', 'броколи', 35, 2.4, 7.2, 0.4, 'g', 150],
+    ['Almonds', 'бадеми', 579, 21, 21.6, 49.9, 'g', 30],
+    ['Walnuts', 'орехи', 654, 15, 14, 65, 'g', 30],
+    ['Dark chocolate 70%', 'черен шоколад шоколад', 598, 7.8, 46, 43, 'g', 25],
+    ['Milk chocolate', 'млечен шоколад шоколад', 535, 7.7, 59, 30, 'g', 25],
+    ['Honey', 'мед', 304, 0.3, 82, 0, 'g', 20],
+    ['Sugar', 'захар', 387, 0, 100, 0, 'g', 5],
+    ['Coca-Cola', 'кока-кола кола cola soda', 42, 0, 10.6, 0, 'ml', 330],
+    ['Orange juice', 'портокалов сок сок juice', 45, 0.7, 10.4, 0.2, 'ml', 250],
+    ['Beer', 'бира', 43, 0.5, 3.6, 0, 'ml', 500],
+    ['Red wine', 'вино червено', 85, 0.1, 2.6, 0, 'ml', 150],
+    ['Coffee, black', 'кафе еспресо espresso', 2, 0.3, 0, 0, 'ml', 60],
+  ].map(([name, alias, kcal, p, c, f, unit, serving]) => ({name, alias, per100: {kcal, p, c, f}, unit, serving}));
+  const commonProduct = x => ({code: '', name: x.name, brand: '', source: 'typical values', per100: {...x.per100}, unit: x.unit, serving: x.serving, servingLabel: '', pack: 0});
+
   // Search as you type: your own foods match instantly; Open Food Facts is asked once you pause typing
   // (it allows only about 10 searches a minute), and answers are remembered for the session.
   const searchCache = new Map();
@@ -1085,8 +1157,13 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
       if (hits.length >= 5) break;
     }
     S.localHits = hits;
-    box.innerHTML = hits.length ? `<h3 class="sec-h">Your foods</h3><ul class="saved">${hits.map((e, i) => `<li style="grid-template-columns:1fr">
-      <button class="pick" data-act="pick" data-src="local" data-i="${i}"><span class="tline"><span class="ttext"><span class="en">${esc(e.name)}</span><span class="em num">${e.per100 ? `${r0(e.g)} ${unitLabel(e.u)} · ` : ''}P ${r0(e.p)} · C ${r0(e.c)} · F ${r0(e.f)}</span></span></span><span class="ek num">${fmt(num(e.kcal))}</span></button></li>`).join('')}</ul>` : '';
+    const common = COMMON.filter(x => { const n = norm(x.name + ' ' + x.alias); return words.every(w => n.includes(w)); }).slice(0, 6);
+    S.commonHits = common;
+    box.innerHTML = (hits.length ? `<h3 class="sec-h">Your foods</h3><ul class="saved">${hits.map((e, i) => `<li style="grid-template-columns:1fr">
+      <button class="pick" data-act="pick" data-src="local" data-i="${i}"><span class="tline"><span class="ttext"><span class="en">${esc(e.name)}</span><span class="em num">${e.per100 ? `${r0(e.g)} ${unitLabel(e.u)} · ` : ''}P ${r0(e.p)} · C ${r0(e.c)} · F ${r0(e.f)}</span></span></span><span class="ek num">${fmt(num(e.kcal))}</span></button></li>`).join('')}</ul>` : '')
+      + (common.length ? `<h3 class="sec-h" style="margin-top:12px">Common foods</h3><ul class="results">${common.map((x, i) => `<li><button data-act="common" data-i="${i}">
+        <span class="tline"><span class="ttext"><span class="en">${esc(x.name)}</span><span class="em num">P ${r1(x.per100.p)} · C ${r1(x.per100.c)} · F ${r1(x.per100.f)}</span></span></span>
+        <span class="ek num">${fmt(x.per100.kcal)}<span class="em" style="display:inline"> /100 ${unitLabel(x.unit)}</span></span></button></li>`).join('')}</ul>` : '');
   }
 
   function renderResults(q, res, loading) {
@@ -1620,6 +1697,7 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
     else if (a === 'm-mode') { S.mMode = t.dataset.m; updateManual(); }
     else if (a === 'preset') { $('#grams').value = r1(t.dataset.g); updateTotals(); }
     else if (a === 'edit-nutr') { editNutrition(); }
+    else if (a === 'common') { const x = (S.commonHits || [])[+t.dataset.i]; if (x) showProduct(commonProduct(x)); }
     else if (a === 'cancel-nutr') { if (S.product) showProduct(S.product, num($('#grams').value)); }
     else if (a === 'edit-name') {
       const f = $('#name-form'); if (!f) return;
