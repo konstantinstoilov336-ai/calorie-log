@@ -873,12 +873,16 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
   }
   // Your own food for a barcode, saved from the Manual tab.
   function customProduct(code) {
-    const c = (S.profile.custom || {})[code];
+    const all = S.profile.custom || {}, want = stripZeros(code);
+    const key = all[code] ? code : Object.keys(all).find(k => stripZeros(k) === want);
+    const c = key ? all[key] : null;
     if (!c) return null;
-    return {code, name: (S.profile.names || {})[code] || c.name, brand: '', source: 'your saved barcode', per100: c.per100 || null, unit: (S.profile.units || {})[code] || c.u || 'g', serving: 0, servingLabel: '', pack: 0, totals: c.per100 ? null : c};
+    const names = S.profile.names || {}, units = S.profile.units || {};
+    return {code: key, name: names[key] || names[code] || c.name, brand: c.brand || '', source: 'your saved barcode', per100: c.per100 || null, unit: units[key] || units[code] || c.u || 'g', serving: 0, servingLabel: '', pack: 0, totals: c.per100 ? null : c};
   }
   async function handleCode(code) {
     code = String(code).replace(/\D/g, '');
+    S.scanCode = code;
     if (code.length < 6) { toast('That doesn’t look like a barcode number.'); return; }
     Scanner.stop(); scanUI(false);
     $('#code').value = code;
@@ -1024,7 +1028,13 @@ input[type="date"].inp::-webkit-date-and-time-value{text-align:left}
     const days = {};
     for (const [d, list] of Object.entries(S.days)) days[d] = list.map(fix);
     S.days = days;
-    const custom = p.code ? {...(S.profile.custom || {}), [p.code]: {name: p.name, per100, u: p.unit || 'g'}} : S.profile.custom;
+    let custom = S.profile.custom || {};
+    if (p.code) {
+      const rec = {name: p.name, brand: p.brand || '', per100, u: p.unit || 'g'};
+      custom = {...custom, [p.code]: rec};
+      // The database may write the barcode differently (e.g. an extra leading 0) from how the camera read it.
+      if (S.scanCode && S.scanCode !== p.code && stripZeros(S.scanCode) === stripZeros(p.code)) custom[S.scanCode] = rec;
+    }
     setProfile({...S.profile, favorites: S.profile.favorites.map(fix), custom});
     render();
     showProduct(p, amount);
